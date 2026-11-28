@@ -45,7 +45,7 @@ def load_model():
     return train_from_csv()
 
 
-def explain_prediction(model, text, class_idx, top_n=8):
+def explain_prediction(model, text, class_idx, top_n=6):
     tfidf = model.named_steps["tfidf"]
     clf = model.named_steps["clf"]
     vec = tfidf.transform([text])
@@ -75,6 +75,20 @@ def clear_input():
 
 st.set_page_config(page_title="BBC News Topic Classifier", layout="wide")
 
+# Tighten Streamlit's oversized default top padding and cap container width on an 8px grid.
+st.markdown(
+    """
+    <style>
+    .block-container {
+        max-width: 1120px;
+        padding-top: 2rem;
+        padding-bottom: 1.5rem;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 if "news_input" not in st.session_state:
     st.session_state.news_input = ""
 
@@ -82,7 +96,7 @@ model = load_model()
 classes = list(model.classes_)
 
 with st.sidebar:
-    st.header("System Overview")
+    st.subheader("System Overview")
     st.markdown(
         "**Model:** TF-IDF + Logistic Regression  \n"
         "**Validation:** 10-fold stratified CV  \n"
@@ -90,50 +104,52 @@ with st.sidebar:
         "**Dataset:** BBC News (2,225 articles)"
     )
     st.divider()
-    st.markdown("**Supported Topics**")
-    st.write(", ".join(c.capitalize() for c in classes))
+    st.subheader("Supported Topics")
+    st.write("Business · Entertainment · Politics · Sport · Tech")
     st.divider()
-    st.caption("Fatima Ishtiaq (SP24-BSE-026)  \nAIC354 | COMSATS Lahore")
+    st.caption("Fatima Ishtiaq (SP24-BSE-026)  \nAIC354 · COMSATS Lahore")
 
 st.title("BBC News Topic Classifier")
 st.caption("Classify any news headline or article into business, entertainment, politics, sport, or tech.")
 
-col_input, col_output = st.columns([1.2, 1.0], gap="large")
+col_input, col_output = st.columns(2, gap="medium")
 
 with col_input:
-    with st.container(border=True):
+    with st.container(border=True, height=475):
         st.subheader("Article Input")
         st.text_area(
             "News headline or article",
             key="news_input",
-            height=210,
+            height=180,
             placeholder="Paste any news text here...",
             label_visibility="collapsed",
         )
         word_count = len(st.session_state.news_input.split())
         st.caption(f"Word count: {word_count}")
 
-        btn_classify, btn_clear = st.columns([2, 1])
+        btn_classify, btn_clear = st.columns([2, 1], gap="small")
         with btn_classify:
             classify_clicked = st.button("Classify", type="primary", width="stretch")
         with btn_clear:
             st.button("Clear", width="stretch", on_click=clear_input)
 
-        st.divider()
         st.pills(
-            "Load an unlabelled test sample",
+            "Unlabelled test samples",
             list(SAMPLES.keys()),
             key="sample_pill",
             on_change=on_sample_pick,
         )
 
 with col_output:
-    with st.container(border=True):
+    with st.container(border=True, height=475):
         st.subheader("Prediction Result")
         clean_text = st.session_state.news_input.strip()
 
         if not clean_text:
-            st.info("Enter text or pick a sample on the left, then click Classify.")
+            m1, m2 = st.columns(2, gap="small")
+            m1.metric("Predicted Topic", "—", border=True)
+            m2.metric("Confidence", "—", border=True)
+            st.info("Paste an article or choose a test sample on the left to run inference.")
         elif classify_clicked or clean_text:
             probs = model.predict_proba([clean_text])[0]
             order = np.argsort(probs)[::-1]
@@ -144,9 +160,12 @@ with col_output:
 
             keywords_df = explain_prediction(model, clean_text, top_idx)
             if keywords_df.empty:
+                m1, m2 = st.columns(2, gap="small")
+                m1.metric("Predicted Topic", "Unknown", border=True)
+                m2.metric("Confidence", "—", border=True)
                 st.warning("No words matched the model vocabulary. Enter a longer English news sentence.")
             else:
-                m1, m2 = st.columns(2)
+                m1, m2 = st.columns(2, gap="small")
                 m1.metric("Predicted Topic", top_label, border=True)
                 m2.metric("Confidence", f"{top_prob:.1%}", border=True)
 
@@ -175,7 +194,6 @@ with col_output:
                 )
 
                 with st.expander("See extracted TF-IDF keywords"):
-                    st.caption("Top words in your input contributing to this prediction:")
                     st.dataframe(
                         keywords_df.assign(
                             **{
