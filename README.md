@@ -13,6 +13,7 @@ Predicts the topic of a news article (`business`, `entertainment`, `politics`, `
 
 ## Files
 - `app.py`: Streamlit web app
+- `.streamlit/config.toml`: UI theme configuration (60/30/10 palette)
 - `bbc_model.pkl`: trained TF-IDF + Logistic Regression pipeline
 - `bbc.csv`: dataset (used as a retrain fallback if the pickle fails to load)
 - `requirements.txt`: Python dependencies

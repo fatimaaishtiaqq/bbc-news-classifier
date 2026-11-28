@@ -1,6 +1,7 @@
 import pickle
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import streamlit as st
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -11,14 +12,13 @@ APP_DIR = Path(__file__).parent
 MODEL_PATH = APP_DIR / "bbc_model.pkl"
 CSV_PATH = APP_DIR / "bbc.csv"
 
-EXAMPLES = {
-    "Select an example...": "",
-    "Business": "Central bank officials raised interest rates today after quarterly inflation figures pushed corporate borrowing higher.",
-    "Sport": "United came back from two goals down in stoppage time to book their place in the FA Cup final.",
-    "Tech": "New flagship phones arriving this autumn pack faster mobile chips, larger batteries, and upgraded camera sensors.",
-    "Politics": "Lawmakers debated the proposed election bill in parliament ahead of Friday's vote.",
-    "Entertainment": "Crowds packed cinemas over the weekend as the new comedy topped the domestic box office.",
-}
+SAMPLES = [
+    "Central bank officials raised interest rates today after quarterly inflation figures pushed corporate borrowing higher.",
+    "United came back from two goals down in stoppage time to book their place in the FA Cup final.",
+    "New flagship phones arriving this autumn pack faster mobile chips, larger batteries, and upgraded camera sensors.",
+    "Lawmakers debated the proposed election bill in parliament ahead of Friday's vote.",
+    "Crowds packed cinemas over the weekend as the new comedy topped the domestic box office.",
+]
 
 
 def train_from_csv():
@@ -45,26 +45,146 @@ def load_model():
     return train_from_csv()
 
 
-st.set_page_config(page_title="BBC News Topic Classifier", layout="centered")
-st.title("BBC News Topic Classifier")
-st.write("Predicts news category (business, entertainment, politics, sport, tech) using TF-IDF + Logistic Regression.")
+def explain_prediction(model, text, class_idx, top_n=8):
+    tfidf = model.named_steps["tfidf"]
+    clf = model.named_steps["clf"]
+    vec = tfidf.transform([text])
+    indices = vec.nonzero()[1]
+    if len(indices) == 0:
+        return pd.DataFrame(columns=["Keyword", "TF-IDF", "Signal"])
+    names = tfidf.get_feature_names_out()
+    weights = vec.data * clf.coef_[class_idx, indices]
+    df = pd.DataFrame({
+        "Keyword": names[indices],
+        "TF-IDF": vec.data,
+        "Signal": weights,
+    })
+    return df.sort_values("Signal", ascending=False).head(top_n).reset_index(drop=True)
+
+
+def set_sample(text):
+    st.session_state.news_input = text
+
+
+def clear_input():
+    st.session_state.news_input = ""
+
+
+st.set_page_config(page_title="BBC News Topic Classifier", layout="wide")
+
+if "news_input" not in st.session_state:
+    st.session_state.news_input = ""
 
 model = load_model()
 classes = list(model.classes_)
 
-choice = st.selectbox("Sample news text", list(EXAMPLES.keys()))
-text = st.text_area("News text", value=EXAMPLES[choice], height=160, placeholder="Paste a headline or article...")
+with st.sidebar:
+    st.header("System Overview")
+    st.markdown(
+        "**Model:** TF-IDF + Logistic Regression  \n"
+        "**Validation:** 10-fold stratified CV  \n"
+        "**CV Accuracy:** 98.5%  \n"
+        "**Dataset:** BBC News (2,225 articles)"
+    )
+    st.divider()
+    st.markdown("**Supported Topics**")
+    st.write(", ".join(c.capitalize() for c in classes))
+    st.divider()
+    st.caption("Fatima Ishtiaq (SP24-BSE-026)  \nAIC354 | COMSATS Lahore")
 
-if st.button("Classify"):
-    clean_text = text.strip()
-    if not clean_text:
-        st.warning("Please enter some news text.")
-    else:
-        probs = model.predict_proba([clean_text])[0]
-        scores = pd.DataFrame({"Category": classes, "Confidence": probs}).sort_values("Confidence", ascending=False)
-        top = scores.iloc[0]
-        st.success(f"Predicted topic: {top['Category'].capitalize()} ({top['Confidence']:.1%})")
-        st.bar_chart(scores.set_index("Category")["Confidence"])
-        st.dataframe(scores.assign(Confidence=scores["Confidence"].map("{:.2%}".format)), hide_index=True)
+st.title("BBC News Topic Classifier")
+st.write("Paste any news headline or article to classify it into business, entertainment, politics, sport, or tech.")
 
-st.caption("Fatima Ishtiaq (SP24-BSE-026) | AIC354 | COMSATS Lahore")
+col_input, col_output = st.columns([1.2, 1.0], gap="large")
+
+with col_input:
+    with st.container(border=True):
+        st.subheader("Article Input")
+        st.text_area(
+            "News headline or article",
+            key="news_input",
+            height=220,
+            placeholder="Paste any news text here...",
+            label_visibility="collapsed",
+        )
+        word_count = len(st.session_state.news_input.split())
+        st.caption(f"Word count: {word_count}")
+
+        btn_classify, btn_clear = st.columns([2, 1])
+        with btn_classify:
+            classify_clicked = st.button("Classify", type="primary", width="stretch")
+        with btn_clear:
+            st.button("Clear", width="stretch", on_click=clear_input)
+
+        st.divider()
+        st.caption("Load an unlabelled test sample:")
+        sample_cols = st.columns(len(SAMPLES))
+        for idx, (col, sample_text) in enumerate(zip(sample_cols, SAMPLES), start=1):
+            with col:
+                st.button(
+                    f"Sample {idx}",
+                    key=f"sample_{idx}",
+                    width="stretch",
+                    on_click=set_sample,
+                    args=(sample_text,),
+                )
+
+with col_output:
+    with st.container(border=True):
+        st.subheader("Prediction Result")
+        clean_text = st.session_state.news_input.strip()
+
+        if not clean_text:
+            st.info("Enter text or pick a sample on the left, then click Classify.")
+        elif classify_clicked or clean_text:
+            probs = model.predict_proba([clean_text])[0]
+            order = np.argsort(probs)[::-1]
+            top_idx = int(order[0])
+            second_idx = int(order[1])
+            top_label = classes[top_idx].capitalize()
+            top_prob = float(probs[top_idx])
+
+            keywords_df = explain_prediction(model, clean_text, top_idx)
+            if keywords_df.empty:
+                st.warning("No words matched the model vocabulary. Enter a longer English news sentence.")
+            else:
+                m1, m2 = st.columns(2)
+                m1.metric("Predicted Topic", top_label)
+                m2.metric("Confidence", f"{top_prob:.1%}")
+
+                if top_prob < 0.60:
+                    st.info(
+                        f"Close match with {classes[second_idx].capitalize()} ({probs[second_idx]:.1%})."
+                    )
+
+                scores = pd.DataFrame({
+                    "Topic": [classes[i].capitalize() for i in order],
+                    "Confidence": [float(probs[i]) for i in order],
+                })
+                st.dataframe(
+                    scores,
+                    width="stretch",
+                    hide_index=True,
+                    column_config={
+                        "Topic": st.column_config.TextColumn("Topic"),
+                        "Confidence": st.column_config.ProgressColumn(
+                            "Confidence",
+                            min_value=0.0,
+                            max_value=1.0,
+                            format="percent",
+                        ),
+                    },
+                )
+
+                with st.expander("See extracted TF-IDF keywords"):
+                    st.caption("Top words in your input contributing to this prediction:")
+                    st.dataframe(
+                        keywords_df.assign(
+                            **{
+                                "TF-IDF": keywords_df["TF-IDF"].map("{:.3f}".format),
+                                "Signal": keywords_df["Signal"].map("{:+.3f}".format),
+                            }
+                        ),
+                        width="stretch",
+                        hide_index=True,
+                    )
