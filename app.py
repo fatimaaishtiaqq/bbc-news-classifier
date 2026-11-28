@@ -13,11 +13,11 @@ MODEL_PATH = APP_DIR / "bbc_model.pkl"
 CSV_PATH = APP_DIR / "bbc.csv"
 
 SAMPLES = {
-    "Sample 1": "Central bank officials raised interest rates today after quarterly inflation figures pushed corporate borrowing higher.",
-    "Sample 2": "United came back from two goals down in stoppage time to book their place in the FA Cup final.",
-    "Sample 3": "New flagship phones arriving this autumn pack faster mobile chips, larger batteries, and upgraded camera sensors.",
-    "Sample 4": "Lawmakers debated the proposed election bill in parliament ahead of Friday's vote.",
-    "Sample 5": "Crowds packed cinemas over the weekend as the new comedy topped the domestic box office.",
+    "Ex 1": "Central bank officials raised interest rates today after quarterly inflation figures pushed corporate borrowing higher.",
+    "Ex 2": "United came back from two goals down in stoppage time to book their place in the FA Cup final.",
+    "Ex 3": "New flagship phones arriving this autumn pack faster mobile chips, larger batteries, and upgraded camera sensors.",
+    "Ex 4": "Lawmakers debated the proposed election bill in parliament ahead of Friday's vote.",
+    "Ex 5": "Crowds packed cinemas over the weekend as the new comedy topped the domestic box office.",
 }
 
 
@@ -75,14 +75,22 @@ def clear_input():
 
 st.set_page_config(page_title="BBC News Topic Classifier", layout="wide")
 
-# Tighten Streamlit's oversized default top padding and cap container width on an 8px grid.
+# Tighten Streamlit's oversized default header/top padding on an 8px grid.
 st.markdown(
     """
     <style>
-    .block-container {
+    [data-testid="stMainBlockContainer"], .block-container {
         max-width: 1120px;
-        padding-top: 2rem;
-        padding-bottom: 1.5rem;
+        padding-top: 0.75rem !important;
+        padding-bottom: 1rem !important;
+    }
+    [data-testid="stHeader"] {
+        height: 2.25rem;
+        background: transparent;
+    }
+    h1 {
+        padding-top: 0 !important;
+        margin-top: 0 !important;
     }
     </style>
     """,
@@ -115,12 +123,12 @@ st.caption("Classify any news headline or article into business, entertainment, 
 col_input, col_output = st.columns(2, gap="medium")
 
 with col_input:
-    with st.container(border=True, height=475):
+    with st.container(border=True, height=445):
         st.subheader("Article Input")
         st.text_area(
             "News headline or article",
             key="news_input",
-            height=180,
+            height=155,
             placeholder="Paste any news text here...",
             label_visibility="collapsed",
         )
@@ -141,7 +149,7 @@ with col_input:
         )
 
 with col_output:
-    with st.container(border=True, height=475):
+    with st.container(border=True, height=445):
         st.subheader("Prediction Result")
         clean_text = st.session_state.news_input.strip()
 
