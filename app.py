@@ -12,13 +12,13 @@ APP_DIR = Path(__file__).parent
 MODEL_PATH = APP_DIR / "bbc_model.pkl"
 CSV_PATH = APP_DIR / "bbc.csv"
 
-SAMPLES = [
-    "Central bank officials raised interest rates today after quarterly inflation figures pushed corporate borrowing higher.",
-    "United came back from two goals down in stoppage time to book their place in the FA Cup final.",
-    "New flagship phones arriving this autumn pack faster mobile chips, larger batteries, and upgraded camera sensors.",
-    "Lawmakers debated the proposed election bill in parliament ahead of Friday's vote.",
-    "Crowds packed cinemas over the weekend as the new comedy topped the domestic box office.",
-]
+SAMPLES = {
+    "Sample 1": "Central bank officials raised interest rates today after quarterly inflation figures pushed corporate borrowing higher.",
+    "Sample 2": "United came back from two goals down in stoppage time to book their place in the FA Cup final.",
+    "Sample 3": "New flagship phones arriving this autumn pack faster mobile chips, larger batteries, and upgraded camera sensors.",
+    "Sample 4": "Lawmakers debated the proposed election bill in parliament ahead of Friday's vote.",
+    "Sample 5": "Crowds packed cinemas over the weekend as the new comedy topped the domestic box office.",
+}
 
 
 def train_from_csv():
@@ -62,12 +62,15 @@ def explain_prediction(model, text, class_idx, top_n=8):
     return df.sort_values("Signal", ascending=False).head(top_n).reset_index(drop=True)
 
 
-def set_sample(text):
-    st.session_state.news_input = text
+def on_sample_pick():
+    choice = st.session_state.sample_pill
+    if choice:
+        st.session_state.news_input = SAMPLES[choice]
 
 
 def clear_input():
     st.session_state.news_input = ""
+    st.session_state.sample_pill = None
 
 
 st.set_page_config(page_title="BBC News Topic Classifier", layout="wide")
@@ -93,7 +96,7 @@ with st.sidebar:
     st.caption("Fatima Ishtiaq (SP24-BSE-026)  \nAIC354 | COMSATS Lahore")
 
 st.title("BBC News Topic Classifier")
-st.write("Paste any news headline or article to classify it into business, entertainment, politics, sport, or tech.")
+st.caption("Classify any news headline or article into business, entertainment, politics, sport, or tech.")
 
 col_input, col_output = st.columns([1.2, 1.0], gap="large")
 
@@ -103,7 +106,7 @@ with col_input:
         st.text_area(
             "News headline or article",
             key="news_input",
-            height=220,
+            height=210,
             placeholder="Paste any news text here...",
             label_visibility="collapsed",
         )
@@ -117,17 +120,12 @@ with col_input:
             st.button("Clear", width="stretch", on_click=clear_input)
 
         st.divider()
-        st.caption("Load an unlabelled test sample:")
-        sample_cols = st.columns(len(SAMPLES))
-        for idx, (col, sample_text) in enumerate(zip(sample_cols, SAMPLES), start=1):
-            with col:
-                st.button(
-                    f"Sample {idx}",
-                    key=f"sample_{idx}",
-                    width="stretch",
-                    on_click=set_sample,
-                    args=(sample_text,),
-                )
+        st.pills(
+            "Load an unlabelled test sample",
+            list(SAMPLES.keys()),
+            key="sample_pill",
+            on_change=on_sample_pick,
+        )
 
 with col_output:
     with st.container(border=True):
@@ -149,8 +147,8 @@ with col_output:
                 st.warning("No words matched the model vocabulary. Enter a longer English news sentence.")
             else:
                 m1, m2 = st.columns(2)
-                m1.metric("Predicted Topic", top_label)
-                m2.metric("Confidence", f"{top_prob:.1%}")
+                m1.metric("Predicted Topic", top_label, border=True)
+                m2.metric("Confidence", f"{top_prob:.1%}", border=True)
 
                 if top_prob < 0.60:
                     st.info(
